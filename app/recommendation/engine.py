@@ -6,7 +6,12 @@ from collections import defaultdict
 from app.external.tour_api.client import get_area_based_list, get_location_based_list
 from app.external.tour_api.schemas import normalize_tour_item
 from app.external.demand_api.client import get_stay_intensity
-from app.recommendation.mapping import THEME_TO_CAT1, THEME_TO_CONTENT_TYPE, get_category_label
+from app.recommendation.mapping import (
+    THEME_TO_CONTENT_TYPE,
+    THEME_TO_LCLS_SYSTM1,
+    AREA_CODE_TO_LDONG_REGN_CD,
+    get_category_label,
+)
 from app.recommendation.scoring import (
     calculate_final_score,
     normalize_theme_weights,
@@ -57,7 +62,12 @@ def get_candidate_regions(area_code: str, theme_weights: dict, top_k: int = 3) -
     """
     1단계: 상위 k개 선호 테마에 해당하는 관광지 후보(앵커스팟 후보)를 가져온다.
     테마마다 맞는 content_type_id(관광지/레포츠/음식점 등)를 사용.
+
+    한국관광공사가 areaCode/cat1을 삭제 예정으로 공지하고 실제로도 대부분 0건만
+    나오는 상태라, 법정동 시도코드(lDongRegnCd) + 신분류체계(lclsSystm1)로 조회한다.
     """
+    l_dong_regn_cd = AREA_CODE_TO_LDONG_REGN_CD.get(area_code)
+
     sorted_themes = sorted(theme_weights.items(), key=lambda x: x[1], reverse=True)
     top_themes = [t[0] for t in sorted_themes[:top_k]]
 
@@ -65,19 +75,19 @@ def get_candidate_regions(area_code: str, theme_weights: dict, top_k: int = 3) -
     seen_combinations = set()
 
     for theme in top_themes:
-        cat1_list = THEME_TO_CAT1.get(theme, [])
+        lcls_systm1_list = THEME_TO_LCLS_SYSTM1.get(theme, [])
         content_type_id = THEME_TO_CONTENT_TYPE.get(theme, "12")
 
-        for cat1 in cat1_list:
-            combo = (cat1, content_type_id)
+        for lcls_systm1 in lcls_systm1_list:
+            combo = (lcls_systm1, content_type_id)
             if combo in seen_combinations:
                 continue  # 중복 호출 방지
             seen_combinations.add(combo)
 
             try:
                 items = get_area_based_list(
-                    area_code=area_code,
-                    cat1=cat1,
+                    l_dong_regn_cd=l_dong_regn_cd,
+                    lcls_systm1=lcls_systm1,
                     content_type_id=content_type_id,
                     num_of_rows=50,
                 )
@@ -96,8 +106,10 @@ def apply_infra_cutoff(candidates: list[dict], mobility_choice: str = None) -> l
     개별 API 호출 실패 (타임아웃, 429 등)는 그 후보만 제외하고 계속 진행.
     """
     radius = NEARBY_RADIUS_WALK if mobility_choice == "walk_transit" else NEARBY_RADIUS_CAR
-    EXCLUDED_CAT1 = ["B02"]  # 숙박 제외
-    EXCLUDED_CONTENT_TYPES = ["25"]  # 여행코스 제외 (개별 장소만)
+    EXCLUDED_CAT1 = ["B02"]  # 숙박 제외 (cat1이 살아있는 경우)
+    # 여행코스(25), 숙박(32) 제외 (개별 장소만). content_type_id는 cat1과 달리
+    # 한국관광공사 분류체계 개편 이후에도 계속 내려오므로 숙박 제외는 이걸로 건다.
+    EXCLUDED_CONTENT_TYPES = ["25", "32"]
 
     def fetch_nearby(spot):
         """(상태, spot) 반환. 상태: ok / nocoord / error / insufficient"""
@@ -429,7 +441,9 @@ def get_recommendations(preference: PreferenceInput) -> RecommendationResult:
                 longitude=c["longitude"],
                 image_url=c.get("image_url"),
                 cat1=c.get("cat1"),
-                category_label=get_category_label(c.get("cat1"), c.get("cat3")),
+                category_label=get_category_label(
+                    c.get("cat1"), c.get("cat3"), c.get("content_type_id"), c.get("lcls_systm3")
+                ),
             )
 
             nearby_spots_raw = [
@@ -439,7 +453,9 @@ def get_recommendations(preference: PreferenceInput) -> RecommendationResult:
 
             # ⭐ 카테고리 라벨을 먼저 채워서 밸런싱 함수가 쓸 수 있게 함
             for n in nearby_spots_raw:
-                n["category_label"] = get_category_label(n.get("cat1"), n.get("cat3"))
+                n["category_label"] = get_category_label(
+                    n.get("cat1"), n.get("cat3"), n.get("content_type_id"), n.get("lcls_systm3")
+                )
 
             # ⭐ 카테고리별 개수 제한 + 취향에 맞는 카테고리 우대 적용
             nearby_spots_raw = balance_categories(nearby_spots_raw, theme_weights, preference.mobility_choice)

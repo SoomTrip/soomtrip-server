@@ -96,6 +96,11 @@ def get_area_based_list(
     cat1: str = None,
     cat2: str = None,
     cat3: str = None,
+    l_dong_regn_cd: str = None,
+    l_dong_signgu_cd: str = None,
+    lcls_systm1: str = None,
+    lcls_systm2: str = None,
+    lcls_systm3: str = None,
     page_no: int = 1,
     num_of_rows: int = 20,
 ) -> list[dict]:
@@ -104,6 +109,8 @@ def get_area_based_list(
         "numOfRows": num_of_rows,
         "arrange": "O",
     }
+    # areaCode/sigunguCode/cat1~3는 한국관광공사가 삭제 예정으로 공지한 구 파라미터.
+    # 이미 대부분 데이터에서 죽어있어(빈 값/0건) l_dong_regn_cd·lcls_systm1 위주로 호출해야 함.
     if area_code:
         params["areaCode"] = area_code
     if sigungu_code:
@@ -116,6 +123,16 @@ def get_area_based_list(
         params["cat2"] = cat2
     if cat3:
         params["cat3"] = cat3
+    if l_dong_regn_cd:
+        params["lDongRegnCd"] = l_dong_regn_cd
+    if l_dong_signgu_cd:
+        params["lDongSignguCd"] = l_dong_signgu_cd
+    if lcls_systm1:
+        params["lclsSystm1"] = lcls_systm1
+    if lcls_systm2:
+        params["lclsSystm2"] = lcls_systm2
+    if lcls_systm3:
+        params["lclsSystm3"] = lcls_systm3
 
     body = _request("areaBasedList2", params)
     items_container = body.get("items", {})

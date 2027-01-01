@@ -13,7 +13,7 @@ def build_theme_vector(spot: dict) -> dict:
     vector = {theme: 0.0 for theme in ALL_THEMES}
 
     # 장소 자신의 테마 (비중 절반)
-    own_theme = get_theme_from_cat3(spot.get("cat1"), spot.get("cat3"))
+    own_theme = get_theme_from_cat3(spot.get("cat1"), spot.get("cat3"), spot.get("content_type_id"))
     if own_theme in vector:
         vector[own_theme] += 0.5
 
@@ -22,7 +22,7 @@ def build_theme_vector(spot: dict) -> dict:
     if nearby:
         nearby_theme_counts = {theme: 0 for theme in ALL_THEMES}
         for n in nearby:
-            n_theme = get_theme_from_cat3(n.get("cat1"), n.get("cat3"))
+            n_theme = get_theme_from_cat3(n.get("cat1"), n.get("cat3"), n.get("content_type_id"))
             if n_theme in nearby_theme_counts:
                 nearby_theme_counts[n_theme] += 1
 
@@ -110,7 +110,8 @@ def calculate_indoor_match_score(spot: dict, indoor_choice: bool = None) -> floa
     if indoor_choice is None:
         return 50.0
 
-    spot_is_indoor = spot.get("cat1") == "A02"
+    cat1 = spot.get("cat1")
+    spot_is_indoor = cat1 == "A02" if cat1 else spot.get("content_type_id") == "14"
 
     if indoor_choice == spot_is_indoor:
         return 100.0
