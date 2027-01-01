@@ -18,6 +18,7 @@ def normalize_tour_item(raw: dict) -> dict:
         "cat1": raw.get("cat1"),
         "cat2": raw.get("cat2"),
         "cat3": raw.get("cat3"),
+        "lcls_systm3": raw.get("lclsSystm3"),  # 한국관광공사 신분류체계(카페 세분화용, cat1/3 폐지 대응)
         "area_code": raw.get("areacode"),
         "sigungu_code": raw.get("sigungucode"),           # TourAPI 자체 코드 (기존, 병합 로직에서 계속 사용)
         "stat_area_code": l_dong_regn_cd,                  # 통계청 광역코드
